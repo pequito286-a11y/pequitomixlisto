@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pequito Mix - Catálogo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        .pequito-gradient { background: linear-gradient(135deg, #ea580c 0%, #f97316 100%); }
+        .card-img { width: 100%; height: 140px; object-fit: cover; border-radius: 15px; background: #eee; }
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 100; align-items: center; justify-content: center; }
+    </style>
+</head>
+<body class="bg-slate-50 pb-40">
+    <header class="pequito-gradient p-6 rounded-b-[40px] shadow-lg text-white flex justify-between items-center">
+        <div>
+            <h1 class="text-2xl font-black italic uppercase">Pequito Mix</h1>
+            <p class="text-[9px] font-bold opacity-80 uppercase">El sabor de la calidad</p>
+        </div>
+        <button onclick="abrirModal()" class="bg-white/20 p-2 rounded-xl text-xs font-bold uppercase">⚙️ Gestionar</button>
+    </header>
+
+    <main class="px-6 mt-6">
+        <div id="grid-productos" class="grid grid-cols-2 gap-4"></div>
+    </main>
+
+    <div id="modalAdmin" class="modal px-4">
+        <div class="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl space-y-4 max-h-[80vh] overflow-y-auto">
+            <h2 class="text-xl font-black uppercase text-slate-800">Panel Administrativo</h2>
+            <div class="space-y-2 border-b pb-4">
+                <input id="inNombre" placeholder="Nombre del producto" class="w-full p-3 bg-slate-100 rounded-xl outline-none uppercase font-bold text-xs">
+                <div class="grid grid-cols-2 gap-2">
+                    <input id="inCaja" type="number" placeholder="Precio Caja" class="p-3 bg-slate-100 rounded-xl outline-none text-xs">
+                    <input id="inTira" type="number" placeholder="Precio Tira" class="p-3 bg-slate-100 rounded-xl outline-none text-xs">
+                </div>
+                <input id="inImg" placeholder="Link de imagen (opcional)" class="w-full p-3 bg-slate-100 rounded-xl outline-none text-xs">
+                <button onclick="guardarProducto()" class="w-full pequito-gradient text-white py-3 rounded-xl font-bold uppercase text-xs shadow-md">Guardar Producto</button>
+            </div>
+            <div id="listaEdicion" class="space-y-2"></div>
+            <button onclick="cerrarModal()" class="w-full py-2 text-slate-400 font-bold uppercase text-[10px]">Cerrar Panel</button>
+        </div>
+    </div>
+
+    <div id="cart-float" class="hidden fixed bottom-6 left-6 right-6 bg-white p-5 rounded-[30px] shadow-2xl flex justify-between items-center z-50 border border-orange-100">
+        <div class="text-left">
+            <p id="cart-count" class="text-[10px] font-black text-orange-600 uppercase">0 Items</p>
+            <p id="cart-total" class="text-xl font-black text-slate-800 italic">S/ 0.00</p>
+        </div>
+        <button onclick="finalizarPedido()" class="pequito-gradient text-white px-8 py-3 rounded-2xl font-black uppercase text-xs">Hacer Pedido 📲</button>
+    </div>
+
+    <script>
+        // Productos iniciales corregidos
+        let productos = JSON.parse(localStorage.getItem('pequito_db')) || [
+            { n: "GALLETA CHAPLIN", pC: 20, pT: 7.50, img: "https://i.ibb.co/vzYm8zS/chaplin.jpg" }
+        ];
+        let carrito = [];
+        let editandoIndex = null;
+
+        function guardarProducto() {
+            const n = document.getElementById('inNombre').value.toUpperCase();
+            const pC = parseFloat(document.getElementById('inCaja').value) || 0;
+            const pT = parseFloat(document.getElementById('inTira').value) || 0;
+            const img = document.getElementById('inImg').value;
+
+            if(!n) return alert("Por favor, ingresa un nombre");
+
+            const pData = { n, pC, pT, img };
+            if(editandoIndex !== null) productos[editandoIndex] = pData;
+            else productos.push(pData);
+
+            localStorage.setItem('pequito_db', JSON.stringify(productos));
+            editandoIndex = null;
+            limpiarCampos();
+            actualizarTodo();
+        }
+
+        function eliminar(idx) {
+            if(confirm("¿Estás seguro de eliminar este producto?")) {
+                productos.splice(idx, 1);
+                localStorage.setItem('pequito_db', JSON.stringify(productos));
+                actualizarTodo();
+            }
+        }
+
+        function editar(idx) {
+            const p = productos[idx];
+            document.getElementById('inNombre').value = p.n;
+            document.getElementById('inCaja').value = p.pC;
+            document.getElementById('inTira').value = p.pT;
+            document.getElementById('inImg').value = p.img;
+            editandoIndex = idx;
+        }
+
+        function actualizarTodo() {
+            renderPublico();
+            renderListaEdicion();
+        }
+
+        function renderPublico() {
+            const cont = document.getElementById('grid-productos');
+            cont.innerHTML = productos.map((p, i) => `
+                <div class="bg-white rounded-[30px] shadow-sm p-4 flex flex-col border border-slate-100">
+                    <img src="${p.img || 'https://via.placeholder.com/150?text=PEQUITO'}" class="card-img mb-2">
+                    <h4 class="font-black text-[10px] uppercase truncate text-slate-700">${p.n}</h4>
+                    <div class="mt-2 space-y-1">
+                        ${p.pC > 0 ? `<button onclick="add('${p.n}', ${p.pC}, 'Caja')" class="w-full bg-slate-50 py-2 rounded-lg text-[8px] font-bold border border-slate-200">CAJA S/ ${p.pC.toFixed(2)}</button>` : ''}
+                        ${p.pT > 0 ? `<button onclick="add('${p.n}', ${p.pT}, 'Tira')" class="w-full pequito-gradient text-white py-2 rounded-lg text-[8px] font-bold shadow-sm">TIRA S/ ${p.pT.toFixed(2)}</button>` : ''}
+                    </div>
+                </div>`).join('');
+        }
+
+        function renderListaEdicion() {
+            const cont = document.getElementById('listaEdicion');
+            cont.innerHTML = productos.map((p, i) => `
+                <div class="flex justify-between items-center bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <span class="text-[10px] font-black">${p.n}</span>
+                    <div class="space-x-2">
+                        <button onclick="editar(${i})" class="text-orange-600 text-[10px] font-bold">Editar</button>
+                        <button onclick="eliminar(${i})" class="text-slate-400 text-[10px] font-bold">X</button>
+                    </div>
+                </div>`).join('');
+        }
+
+        function add(n, p, m) {
+            carrito.push({ n, p, m });
+            const total = carrito.reduce((acc, item) => acc + item.p, 0);
+            document.getElementById('cart-float').classList.remove('hidden');
+            document.getElementById('cart-count').innerText = `${carrito.length} Items seleccionados`;
+            document.getElementById('cart-total').innerText = `S/ ${total.toFixed(2)}`;
+            confetti({ particleCount: 25, spread: 60, origin: { y: 0.8 }, colors: ['#ea580c', '#f97316'] });
+        }
+
+        function finalizarPedido() {
+            const nom = prompt("¿Cómo te llamas?");
+            const dir = prompt("¿Cuál es tu dirección de entrega?");
+            if(!nom || !dir) return;
+
+            let msg = `🍪 *HOLA, SOY UN PEDIDO DE PEQUITO MIX*\n`;
+            msg += `━━━━━━━━━━━━━━━━━━\n`;
+            msg += `👤 *Cliente:* ${nom.toUpperCase()}\n`;
+            msg += `📍 *Dirección:* ${dir.toUpperCase()}\n`;
+            msg += `━━━━━━━━━━━━━━━━━━\n\n`;
+
+            let totalCuenta = 0;
+            carrito.forEach(i => {
+                msg += `✅ *1x* ${i.n} (${i.m}) - S/ ${i.p.toFixed(2)}\n`;
+                totalCuenta += i.p;
+            });
+
+            msg += `\n━━━━━━━━━━━━━━━━━━\n`;
+            msg += `💰 *TOTAL A PAGAR: S/ ${totalCuenta.toFixed(2)}*\n`;
+            msg += `━━━━━━━━━━━━━━━━━━\n`;
+            msg += `_¡Gracias por confiar en Pequito Mix!_`;
+
+            window.open(`https://wa.me/51934633112?text=${encodeURIComponent(msg)}`, '_blank');
+            carrito = [];
+            document.getElementById('cart-float').classList.add('hidden');
+        }
+
+        function abrirModal() { document.getElementById('modalAdmin').style.display = 'flex'; }
+        function cerrarModal() { document.getElementById('modalAdmin').style.display = 'none'; }
+        function limpiarCampos() { 
+            document.getElementById('inNombre').value = ''; 
+            document.getElementById('inCaja').value = ''; 
+            document.getElementById('inTira').value = ''; 
+            document.getElementById('inImg').value = ''; 
+        }
+
+        actualizarTodo();
+    </script>
+</body>
+</html>
